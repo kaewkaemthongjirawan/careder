@@ -947,7 +947,7 @@ function histEntriesFor(base, saved) { // base: Date (today), saved: {YYYY-MM-DD
   for (let ago = 0; ago <= 8; ago++) {
     const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() - ago);
     const s = saved[key(d)], seed = H_SEED.find(x => x[0] === ago);
-    if (s) list.push({ date: d, ago, mood: s.mood, stress: s.stress, note: s.note || '' });
+    if (s) list.push({ date: d, ago, mood: s.mood, stress: Math.max(1, Math.min(5, Math.round(Number(s.stress)) || 1)), note: s.note || '' });
     else if (seed) list.push({ date: d, ago, mood: seed[1], stress: seed[2], note: seed[3] });
   }
   return list;
@@ -1718,7 +1718,7 @@ renderGreeting();
   const key = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   let all = {}; try { all = JSON.parse(localStorage.getItem('careder_history') || '{}') || {}; } catch (_) {}
   const d = new Date(), notes = ['งานดูแลหนักมาก นอนไม่พอ', 'ท่านไม่ยอมทานข้าว กังวลมาก', 'รู้สึกท้อ ไม่มีเวลาพักเลย', 'ทะเลาะกับญาติเรื่องการดูแล', 'เหนื่อยใจ อยากมีคนช่วย'];
-  for (let i = 0; i < 5; i++) { all[key(d)] = { mood: i % 2 ? 'ท้อแท้' : 'เครียด', stress: 7 + (i % 3), note: notes[i] }; d.setDate(d.getDate() - 1); }
+  for (let i = 0; i < 5; i++) { all[key(d)] = { mood: i % 2 ? 'ท้อแท้' : 'เครียด', stress: 5 - (i % 2), note: notes[i] }; d.setDate(d.getDate() - 1); }
   try { localStorage.setItem('careder_history', JSON.stringify(all)); localStorage.removeItem('careder_mh_alert'); } catch (_) {}
 })();
 
