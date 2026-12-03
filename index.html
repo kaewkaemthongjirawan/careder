@@ -1711,6 +1711,17 @@ renderGreeting();
   show();
 })();
 
+// ---------- โหมดสาธิต: เปิดแอปด้วย ?demo=stress เพื่อใส่ประวัติเครียด/ท้อแท้ 5 วันติด ----------
+(function () {
+  let on = false; try { on = /[?&]demo=stress\b/.test(location.search); } catch (_) {}
+  if (!on) return;
+  const key = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  let all = {}; try { all = JSON.parse(localStorage.getItem('careder_history') || '{}') || {}; } catch (_) {}
+  const d = new Date(), notes = ['งานดูแลหนักมาก นอนไม่พอ', 'ท่านไม่ยอมทานข้าว กังวลมาก', 'รู้สึกท้อ ไม่มีเวลาพักเลย', 'ทะเลาะกับญาติเรื่องการดูแล', 'เหนื่อยใจ อยากมีคนช่วย'];
+  for (let i = 0; i < 5; i++) { all[key(d)] = { mood: i % 2 ? 'ท้อแท้' : 'เครียด', stress: 7 + (i % 3), note: notes[i] }; d.setDate(d.getDate() - 1); }
+  try { localStorage.setItem('careder_history', JSON.stringify(all)); localStorage.removeItem('careder_mh_alert'); } catch (_) {}
+})();
+
 // ---------- Care Diary: บันทึกวันนี้ + ประวัติความรู้สึก ----------
 (function () {
   const dsec = document.getElementById('s-diary'), hsec = document.getElementById('s-history');
@@ -1804,6 +1815,7 @@ renderGreeting();
   ov.querySelector('[data-mh-call]').addEventListener('click', () => { setTimeout(close, 300); });
   ov.querySelector('[data-mh-break]').addEventListener('click', () => { close(); go('break'); });
   Array.from(dsec.querySelectorAll('button')).forEach(b => { if (b.textContent.trim() === 'บันทึก') b.addEventListener('click', () => setTimeout(maybe, 50)); });
+  new MutationObserver(() => { if (!dsec.hidden) setTimeout(maybe, 250); }).observe(dsec, { attributes: true, attributeFilter: ['hidden'] });
 })();
 
 // ---------- Care Break: เสียงผ่อนคลาย (สังเคราะห์ในเครื่อง ไม่ต้องใช้ไฟล์เสียง/อินเทอร์เน็ต) ----------
