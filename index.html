@@ -1947,7 +1947,7 @@ renderGreeting();
     },
     async notifs() { await token(); return (await q('', { from: [{ collectionId: 'notifs' }], where: eq('toUid', auth.uid), limit: 60 })).sort((x, y) => y.at - x.at); },
     remove(id) { return api('/posts/' + id, undefined, 'DELETE'); },
-    async report(id, reason) { await token(); return api('/reports', { fields: encF({ postId: id, by: auth.uid, reason: reason, at: Date.now() }) }); },
+    async report(id, reason, detail) { await token(); return api('/reports', { fields: encF({ postId: id, by: auth.uid, reason: reason, detail: (detail || '').slice(0, 300), at: Date.now() }) }); },
     like(id, on) { return api(':commit', tf(id, 'likedBy', on ? 'appendMissingElements' : 'removeAllFromArray', S(auth.uid))); },
     comment(id, c) { return api(':commit', tf(id, 'comments', 'appendMissingElements', { mapValue: { fields: { uid: S(auth.uid), n: S(c.n), t: S(c.t), at: { integerValue: String(Date.now()) } } } })); }
   };
@@ -2203,20 +2203,53 @@ renderGreeting();
     }, 'danger');
     btn('ไม่ลบ', close);
   }
-  const REASONS = ['สแปมหรือชวนซื้อของ', 'อาจหลอกลวงหรือโอนเงิน', 'ข้อมูลสุขภาพที่ไม่ถูกต้อง', 'คำพูดไม่สุภาพหรือรังแกกัน', 'เหตุผลอื่น'];
+  const REASONS = [['สแปมหรือชวนซื้อของ', 'โฆษณา ขายของ หรือโพสต์ซ้ำๆ'], ['อาจหลอกลวงหรือโอนเงิน', 'ขอเงิน ชวนลงทุน หรือขอข้อมูลส่วนตัว'], ['ข้อมูลสุขภาพที่ไม่ถูกต้อง', 'อ้างวิธีรักษาที่ไม่มีหลักฐาน หรืออาจเป็นอันตราย'], ['คำพูดไม่สุภาพหรือรังแกกัน', 'ด่าทอ ล้อเลียน หรือกดดันผู้อื่น'], ['เหตุผลอื่น', 'อธิบายเพิ่มเติมได้ด้านล่าง']];
+  // ----- หน้ารายงานโพสต์ (เต็มจอ) -----
+  const pg = document.createElement('div');
+  pg.setAttribute('role', 'dialog'); pg.setAttribute('aria-label', 'รายงานโพสต์');
+  pg.style.cssText = 'position:absolute;left:0;top:0;right:0;bottom:0;background:#F6F4EC;display:none;flex-direction:column;z-index:10;box-sizing:border-box;padding:28px 20px 0 20px;gap:12px;font-family:inherit;color:#25312B';
+  host.appendChild(pg);
+  const CHK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const BACK = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#25312B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+  const FLAG = '<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>';
+  function head() { return '<div style="display:flex;align-items:center;flex:none"><button type="button" data-x aria-label="ย้อนกลับ" style="width:44px;height:44px;border:0;background:transparent;display:flex;align-items:center;justify-content:center;margin-left:-10px;cursor:pointer">' + BACK + '</button><h1 style="margin:0;flex:1;text-align:center;font-size:calc(20px * var(--fs,1));font-weight:700;padding-right:34px">รายงานโพสต์</h1></div>'; }
+  const esc2 = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function reasons(p) {
-    show('รายงานโพสต์นี้เพราะอะไรคะ', 'เราจะซ่อนโพสต์นี้จากหน้าของคุณทันที');
-    REASONS.forEach(r => btn(r, () => doReport(p, r)));
-    btn('ยกเลิก', close);
+    close();
+    const nm = (p.querySelector('[data-name]') || {}).textContent || '', tx = (p.querySelector('[data-text]') || {}).textContent || '';
+    let pick = -1;
+    pg.innerHTML = head() +
+      '<div style="flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px;margin:0 -20px;padding:0 20px 16px">' +
+      '<div style="background:#FFFFFF;border:1px solid #E3E6DA;border-radius:16px;padding:10px 14px"><div style="font-size:calc(15px * var(--fs,1));color:#55635B">โพสต์ที่จะรายงาน</div><div style="font-size:calc(17px * var(--fs,1));font-weight:700;margin-top:2px">' + esc2(nm) + '</div><div style="font-size:calc(16px * var(--fs,1));line-height:1.5;color:#25312B;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">' + esc2(tx) + '</div></div>' +
+      '<div style="font-size:calc(18px * var(--fs,1));font-weight:700">เกิดอะไรขึ้นกับโพสต์นี้คะ</div>' +
+      '<div data-rs role="radiogroup" aria-label="เหตุผลที่รายงาน" style="display:flex;flex-direction:column;gap:8px">' +
+      REASONS.map((r, i) => '<button type="button" role="radio" aria-checked="false" data-i="' + i + '" style="display:flex;align-items:center;gap:12px;min-height:60px;text-align:left;border:1.5px solid #C9D2C4;border-radius:16px;background:#FFFFFF;padding:8px 14px;font-family:inherit;color:#25312B;cursor:pointer"><span data-dot style="flex:none;width:26px;height:26px;border-radius:13px;border:2px solid #B9C4BB;display:flex;align-items:center;justify-content:center;box-sizing:border-box"></span><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:calc(17px * var(--fs,1));font-weight:700">' + r[0] + '</span><span style="font-size:calc(15px * var(--fs,1));color:#55635B;line-height:1.4">' + r[1] + '</span></span></button>').join('') +
+      '</div>' +
+      '<label for="rp-d" style="font-size:calc(16px * var(--fs,1));font-weight:700">รายละเอียดเพิ่มเติม (ไม่บังคับ)</label>' +
+      '<textarea id="rp-d" maxlength="200" rows="3" placeholder="บอกเราเพิ่มได้ เช่น ข้อความที่ทำให้กังวล" style="resize:none;border:1.5px solid #D8DCCF;border-radius:16px;background:#FFFFFF;padding:10px 14px;font-family:inherit;font-size:calc(17px * var(--fs,1));color:#25312B;box-sizing:border-box;width:100%"></textarea>' +
+      '<div style="font-size:calc(15px * var(--fs,1));line-height:1.5;color:#55635B;background:#E6EEE3;border-radius:14px;padding:10px 14px">เราจะซ่อนโพสต์นี้จากหน้าของคุณทันที และไม่บอกเจ้าของโพสต์ว่าใครเป็นผู้รายงาน</div>' +
+      '</div>' +
+      '<div style="flex:none;padding:8px 0 20px"><button type="button" data-go disabled style="width:100%;min-height:54px;border:0;border-radius:27px;background:#C9D2C4;color:#fff;font-family:inherit;font-size:calc(19px * var(--fs,1));font-weight:700;cursor:not-allowed">ส่งรายงาน</button></div>';
+    [...pg.children[1].children].forEach(c => { c.style.flexShrink = '0'; });
+    const go2 = pg.querySelector('[data-go]'), rs = [...pg.querySelectorAll('[data-i]')];
+    rs.forEach(b => b.addEventListener('click', () => {
+      pick = +b.dataset.i;
+      rs.forEach(x => { const on = x === b; x.setAttribute('aria-checked', on); x.style.borderColor = on ? '#4F7360' : '#C9D2C4'; x.style.background = on ? '#EEF4EA' : '#FFFFFF'; const d = x.querySelector('[data-dot]'); d.style.background = on ? '#4F7360' : 'transparent'; d.style.borderColor = on ? '#4F7360' : '#B9C4BB'; d.innerHTML = on ? CHK.replace('width="22" height="22"', 'width="16" height="16"') : ''; });
+      go2.disabled = false; go2.style.background = '#4F7360'; go2.style.cursor = 'pointer';
+    }));
+    pg.querySelector('[data-x]').addEventListener('click', () => { pg.style.display = 'none'; });
+    go2.addEventListener('click', async () => { if (pick < 0) return; go2.disabled = true; go2.textContent = 'กำลังส่ง...'; await doReport(p, REASONS[pick][0], (pg.querySelector('#rp-d').value || '').trim()); });
+    pg.style.display = 'flex';
   }
-  async function doReport(p, reason) {
+  async function doReport(p, reason, detail) {
     const id = p.dataset.id; let ok = true;
-    if (id.startsWith('c:') && window.CCloud && CCloud.enabled) { try { await CCloud.report(id.slice(2), reason); } catch (e) { ok = false; console.warn('report', e); } }
-    rep.push(id); saveRep(); p.classList.add('rp-hide'); close();
-    say(ok ? 'ขอบคุณที่แจ้งค่ะ ซ่อนโพสต์นี้แล้ว' : 'ซ่อนโพสต์นี้แล้ว แต่ส่งรายงานไม่สำเร็จ');
+    if (id.startsWith('c:') && window.CCloud && CCloud.enabled) { try { await CCloud.report(id.slice(2), reason, detail); } catch (e) { ok = false; console.warn('report', e); } }
+    rep.push(id); saveRep(); p.classList.add('rp-hide');
+    pg.innerHTML = '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:0 12px"><div style="width:88px;height:88px;border-radius:44px;background:' + (ok ? '#4F7360' : '#8A5A22') + ';display:flex;align-items:center;justify-content:center">' + FLAG + '</div><h1 style="margin:0;font-size:calc(24px * var(--fs,1));font-weight:700">' + (ok ? 'ขอบคุณที่ช่วยดูแลชุมชนค่ะ' : 'ซ่อนโพสต์แล้ว') + '</h1><div style="font-size:calc(17px * var(--fs,1));line-height:1.6;color:#55635B">' + (ok ? 'เราได้รับรายงานแล้วและซ่อนโพสต์นี้จากหน้าของคุณ ทีมงานจะตรวจสอบโพสต์ที่ถูกรายงาน' : 'ส่งรายงานไม่สำเร็จในตอนนี้ แต่โพสต์นี้ถูกซ่อนจากหน้าของคุณแล้ว') + '</div></div><div style="flex:none;padding:8px 0 20px"><button type="button" data-x style="width:100%;min-height:54px;border:0;border-radius:27px;background:#4F7360;color:#fff;font-family:inherit;font-size:calc(19px * var(--fs,1));font-weight:700;cursor:pointer">กลับไปหน้า Community</button></div>';
+    pg.querySelector('[data-x]').addEventListener('click', () => { pg.style.display = 'none'; });
   }
   feed.addEventListener('click', e => { const b = e.target.closest('[data-more]'); if (!b) return; e.stopPropagation(); menu(b.closest('[data-post]')); });
-  new MutationObserver(() => { if (root.hidden) close(); }).observe(root, { attributes: true, attributeFilter: ['hidden'] });
+  new MutationObserver(() => { if (root.hidden) { close(); pg.style.display = 'none'; } }).observe(root, { attributes: true, attributeFilter: ['hidden'] });
 })();
 
 // ---------- สร้างโพสต์ใหม่ใน Care Community (เลือกหมวดหมู่ + เขียนข้อความ) ----------
