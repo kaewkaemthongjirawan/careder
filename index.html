@@ -2242,17 +2242,13 @@ renderGreeting();
     if (mine) btn('ลบโพสต์ของฉัน', () => confirmDel(p), 'danger'); else btn('รายงานโพสต์', () => reasons(p));
     btn('ยกเลิก', close);
   }
-  function confirmDel(p) {
-    show('ลบโพสต์นี้ใช่ไหมคะ', 'โพสต์จะถูกลบถาวร คนอื่นจะไม่เห็นอีก และกู้คืนไม่ได้');
-    btn('ลบโพสต์', async () => {
-      const id = p.dataset.id;
-      try {
-        if (id.startsWith('c:')) { await CCloud.init(); await CCloud.remove(id.slice(2)); }
-        else { let m = []; try { m = JSON.parse(localStorage.getItem(PKEY) || '[]'); } catch (_) {} m = m.filter(r => r.id !== +id); localStorage.setItem(PKEY, JSON.stringify(m)); }
-        p.remove(); close(); say('ลบโพสต์แล้ว');
-      } catch (e) { console.warn('delete post', e); close(); say('ลบไม่สำเร็จ ลองใหม่อีกครั้งนะคะ'); }
-    }, 'danger');
-    btn('ไม่ลบ', close);
+  async function confirmDel(p) {
+    const id = p.dataset.id; close();
+    try {
+      if (id.startsWith('c:')) { await CCloud.init(); await CCloud.remove(id.slice(2)); }
+      else { let m = []; try { m = JSON.parse(localStorage.getItem(PKEY) || '[]'); } catch (_) {} m = m.filter(r => r.id !== +id); localStorage.setItem(PKEY, JSON.stringify(m)); }
+      p.remove(); say('ลบโพสต์แล้ว');
+    } catch (e) { console.warn('delete post', e); say('ลบไม่สำเร็จ ลองใหม่อีกครั้งนะคะ'); }
   }
   const REASONS = [['สแปมหรือชวนซื้อของ', 'โฆษณา ขายของ หรือโพสต์ซ้ำๆ'], ['อาจหลอกลวงหรือโอนเงิน', 'ขอเงิน ชวนลงทุน หรือขอข้อมูลส่วนตัว'], ['ข้อมูลสุขภาพที่ไม่ถูกต้อง', 'อ้างวิธีรักษาที่ไม่มีหลักฐาน หรืออาจเป็นอันตราย'], ['คำพูดไม่สุภาพหรือรังแกกัน', 'ด่าทอ ล้อเลียน หรือกดดันผู้อื่น'], ['เหตุผลอื่น', 'อธิบายเพิ่มเติมได้ด้านล่าง']];
   // ----- หน้ารายงานโพสต์ (เต็มจอ) -----
