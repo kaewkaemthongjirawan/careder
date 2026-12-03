@@ -1946,6 +1946,8 @@ renderGreeting();
       return api('/notifs', { fields: encF(Object.assign({ toUid: toUid, fromUid: auth.uid, type: type, name: name, text: text, at: Date.now() }, extra || {})) }).catch(() => {});
     },
     async notifs() { await token(); return (await q('', { from: [{ collectionId: 'notifs' }], where: eq('toUid', auth.uid), limit: 60 })).sort((x, y) => y.at - x.at); },
+    remove(id) { return api('/posts/' + id, undefined, 'DELETE'); },
+    async report(id, reason) { await token(); return api('/reports', { fields: encF({ postId: id, by: auth.uid, reason: reason, at: Date.now() }) }); },
     like(id, on) { return api(':commit', tf(id, 'likedBy', on ? 'appendMissingElements' : 'removeAllFromArray', S(auth.uid))); },
     comment(id, c) { return api(':commit', tf(id, 'comments', 'appendMissingElements', { mapValue: { fields: { uid: S(auth.uid), n: S(c.n), t: S(c.t), at: { integerValue: String(Date.now()) } } } })); }
   };
@@ -2091,7 +2093,7 @@ renderGreeting();
   }
   function buildCloud(r) {
     const p = buildPost({ id: 'c:' + r.id, topic: r.topic, name: r.name, ts: r.ts, text: r.text, image: r.image });
-    p.dataset.id = 'c:' + r.id;
+    p.dataset.id = 'c:' + r.id; p.dataset.uid = r.uid || '';
     const av = p.querySelector('[data-avatar]');
     if (r.avatar) av.innerHTML = '<img alt="" src="' + r.avatar + '" style="width:100%;height:100%;object-fit:cover;display:block">'; else av.innerHTML = DEF_AV;
     return p;
@@ -2143,6 +2145,78 @@ renderGreeting();
   };
   mine.slice().sort((a, b) => a.ts - b.ts).forEach(r => feed.insertBefore(buildPost(r), feed.firstChild));
   allPosts().forEach(paintPost);
+})();
+
+// ---------- Care Community: รายงานโพสต์ / ลบโพสต์ของตัวเอง ----------
+(function () {
+  const root = document.getElementById('s-community'); if (!root) return;
+  const feed = root.querySelector('[data-feed]'), sheet0 = root.querySelector('[data-sheet]'); if (!feed || !sheet0) return;
+  const host = sheet0.parentNode, RKEY = 'careder_reported', PKEY = 'careder_posts_v1';
+  const st = document.createElement('style'); st.textContent = '#s-community .rp-hide{display:none !important}'; document.head.appendChild(st);
+  let rep = []; try { rep = JSON.parse(localStorage.getItem(RKEY) || '[]'); } catch (_) {}
+  const saveRep = () => { try { localStorage.setItem(RKEY, JSON.stringify(rep.slice(-300))); } catch (_) {} };
+  const isMine = p => { const id = p.dataset.id; if (id.startsWith('c:')) { const me = window.CCloud && CCloud.uid && CCloud.uid(); return !!me && p.dataset.uid === me; } return +id >= 100; };
+  const DOTS = '<svg width="22" height="22" viewBox="0 0 24 24" fill="#55635B" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+  function decorate(p) {
+    if (p.querySelector('[data-more]')) return;
+    const pid = p.dataset.id; if (rep.indexOf(pid) >= 0) { p.classList.add('rp-hide'); return; }
+    const pill = p.querySelector('[data-pill]'); if (!pill) return;
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('data-more', ''); b.setAttribute('aria-label', 'ตัวเลือกโพสต์');
+    b.style.cssText = 'flex:none;width:44px;height:44px;border:0;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer;margin-right:-6px';
+    b.innerHTML = DOTS; pill.after(b);
+  }
+  const scan = () => feed.querySelectorAll('[data-post]').forEach(decorate);
+  new MutationObserver(scan).observe(feed, { childList: true }); scan();
+
+  // แผ่นตัวเลือก (bottom sheet)
+  const ov = document.createElement('div');
+  ov.style.cssText = 'position:absolute;left:0;top:0;right:0;bottom:0;background:rgba(37,49,43,0.38);display:none;flex-direction:column;justify-content:flex-end;z-index:8';
+  ov.innerHTML = '<div role="dialog" aria-modal="true" style="background:#F6F4EC;border-radius:24px 24px 0 0;padding:16px 20px 24px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box"><div data-t style="font-size:calc(20px * var(--fs,1));font-weight:700"></div><div data-s style="font-size:calc(16px * var(--fs,1));color:#55635B;line-height:1.5"></div><div data-b style="display:flex;flex-direction:column;gap:8px"></div></div>';
+  host.appendChild(ov);
+  const T = ov.querySelector('[data-t]'), Sx = ov.querySelector('[data-s]'), B = ov.querySelector('[data-b]');
+  const toast = document.createElement('div');
+  toast.setAttribute('role', 'status');
+  toast.style.cssText = 'position:absolute;left:20px;right:20px;bottom:110px;background:#25312B;color:#fff;border-radius:16px;padding:12px 16px;font-size:calc(16px * var(--fs,1));line-height:1.5;display:none;z-index:9;text-align:center';
+  host.appendChild(toast);
+  let tt = null; const say = m => { toast.textContent = m; toast.style.display = 'block'; clearTimeout(tt); tt = setTimeout(() => { toast.style.display = 'none'; }, 3200); };
+  const close = () => { ov.style.display = 'none'; };
+  const btn = (txt, fn, kind) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = txt; const bg = kind === 'danger' ? '#B5483B' : kind === 'main' ? '#4F7360' : '#FFFFFF', fg = kind ? '#FFFFFF' : '#25312B';
+    x.style.cssText = 'min-height:52px;border-radius:26px;border:1.5px solid ' + (kind ? bg : '#C9D2C4') + ';background:' + bg + ';color:' + fg + ';font-family:inherit;font-size:calc(18px * var(--fs,1));font-weight:700;cursor:pointer;padding:0 16px'; x.addEventListener('click', fn); B.appendChild(x); };
+  function show(title, sub) { T.textContent = title; Sx.textContent = sub || ''; Sx.style.display = sub ? 'block' : 'none'; B.innerHTML = ''; ov.style.display = 'flex'; }
+  ov.addEventListener('click', e => { if (e.target === ov) close(); });
+
+  function menu(p) {
+    const mine = isMine(p);
+    show('ตัวเลือกโพสต์');
+    if (mine) btn('ลบโพสต์ของฉัน', () => confirmDel(p), 'danger'); else btn('รายงานโพสต์', () => reasons(p));
+    btn('ยกเลิก', close);
+  }
+  function confirmDel(p) {
+    show('ลบโพสต์นี้ใช่ไหมคะ', 'โพสต์จะถูกลบถาวร คนอื่นจะไม่เห็นอีก และกู้คืนไม่ได้');
+    btn('ลบโพสต์', async () => {
+      const id = p.dataset.id;
+      try {
+        if (id.startsWith('c:')) { await CCloud.init(); await CCloud.remove(id.slice(2)); }
+        else { let m = []; try { m = JSON.parse(localStorage.getItem(PKEY) || '[]'); } catch (_) {} m = m.filter(r => r.id !== +id); localStorage.setItem(PKEY, JSON.stringify(m)); }
+        p.remove(); close(); say('ลบโพสต์แล้ว');
+      } catch (e) { console.warn('delete post', e); close(); say('ลบไม่สำเร็จ ลองใหม่อีกครั้งนะคะ'); }
+    }, 'danger');
+    btn('ไม่ลบ', close);
+  }
+  const REASONS = ['สแปมหรือชวนซื้อของ', 'อาจหลอกลวงหรือโอนเงิน', 'ข้อมูลสุขภาพที่ไม่ถูกต้อง', 'คำพูดไม่สุภาพหรือรังแกกัน', 'เหตุผลอื่น'];
+  function reasons(p) {
+    show('รายงานโพสต์นี้เพราะอะไรคะ', 'เราจะซ่อนโพสต์นี้จากหน้าของคุณทันที');
+    REASONS.forEach(r => btn(r, () => doReport(p, r)));
+    btn('ยกเลิก', close);
+  }
+  async function doReport(p, reason) {
+    const id = p.dataset.id; let ok = true;
+    if (id.startsWith('c:') && window.CCloud && CCloud.enabled) { try { await CCloud.report(id.slice(2), reason); } catch (e) { ok = false; console.warn('report', e); } }
+    rep.push(id); saveRep(); p.classList.add('rp-hide'); close();
+    say(ok ? 'ขอบคุณที่แจ้งค่ะ ซ่อนโพสต์นี้แล้ว' : 'ซ่อนโพสต์นี้แล้ว แต่ส่งรายงานไม่สำเร็จ');
+  }
+  feed.addEventListener('click', e => { const b = e.target.closest('[data-more]'); if (!b) return; e.stopPropagation(); menu(b.closest('[data-post]')); });
+  new MutationObserver(() => { if (root.hidden) close(); }).observe(root, { attributes: true, attributeFilter: ['hidden'] });
 })();
 
 // ---------- สร้างโพสต์ใหม่ใน Care Community (เลือกหมวดหมู่ + เขียนข้อความ) ----------
