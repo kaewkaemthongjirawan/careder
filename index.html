@@ -1767,6 +1767,45 @@ renderGreeting();
   renderHistory();
 })();
 
+// ---------- Care Diary: เตือนใจ ถ้าเครียด/ท้อแท้เกิน 4 วันใน 7 วัน -> แนะนำสายด่วนสุขภาพจิต ----------
+(function () {
+  const dsec = document.getElementById('s-diary'); if (!dsec) return;
+  const host = dsec.firstElementChild, HK = 'careder_history', AK = 'careder_mh_alert';
+  const LOW = ['เครียด', 'ท้อแท้'];
+  const key = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  function lowDays() {
+    let all = {}; try { all = JSON.parse(localStorage.getItem(HK) || '{}') || {}; } catch (_) {}
+    let n = 0; const d = new Date();
+    for (let i = 0; i < 7; i++) { const e = all[key(d)]; if (e && LOW.indexOf(e.mood) >= 0) n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+  const ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(37,49,43,0.45);display:none;align-items:center;justify-content:center;z-index:1000;padding:20px;box-sizing:border-box;font-family:\'Noto Sans Thai\',sans-serif';
+  ov.innerHTML = '<div role="alertdialog" aria-modal="true" aria-labelledby="mh-t" style="background:#FFFFFF;border-radius:24px;padding:22px 20px 18px;display:flex;flex-direction:column;gap:12px;width:100%;max-width:350px;box-sizing:border-box;box-shadow:0 12px 32px rgba(0,0,0,.22);font-family:inherit;color:#25312B">' +
+    '<div style="width:56px;height:56px;border-radius:28px;background:#E3E8F3;display:flex;align-items:center;justify-content:center;align-self:center"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#3A4A78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></div>' +
+    '<h2 id="mh-t" style="margin:0;text-align:center;font-size:calc(22px * var(--fs,1));font-weight:700">เราเป็นห่วงคุณนะคะ</h2>' +
+    '<div data-mh-msg style="text-align:center;font-size:calc(17px * var(--fs,1));line-height:1.6;color:#55635B"></div>' +
+    '<div style="background:#E3E8F3;border-radius:16px;padding:10px 14px;text-align:center"><div style="font-size:calc(15px * var(--fs,1));color:#3A4A78">สายด่วนสุขภาพจิต กรมสุขภาพจิต</div><div style="font-size:calc(34px * var(--fs,1));font-weight:700;color:#3A4A78;line-height:1.2">1323</div><div style="font-size:calc(15px * var(--fs,1));color:#3A4A78">โทรฟรี ตลอด 24 ชั่วโมง</div></div>' +
+    '<a data-mh-call href="tel:1323" style="min-height:54px;border-radius:27px;background:#4F7360;color:#FFFFFF;font-size:calc(19px * var(--fs,1));font-weight:700;display:flex;align-items:center;justify-content:center;text-decoration:none">โทร 1323 ตอนนี้</a>' +
+    '<button type="button" data-mh-break style="min-height:50px;border-radius:25px;border:1.5px solid #B9C4BB;background:#FFFFFF;color:#25312B;font-family:inherit;font-size:calc(18px * var(--fs,1));font-weight:700;cursor:pointer">ลองพักใจที่ Care Break</button>' +
+    '<button type="button" data-mh-later style="min-height:44px;border:0;background:transparent;color:#55635B;font-family:inherit;font-size:calc(17px * var(--fs,1));cursor:pointer">ไว้ทีหลัง</button>' +
+    '<div style="font-size:calc(14px * var(--fs,1));line-height:1.5;color:#55635B;text-align:center">หากรู้สึกอยากทำร้ายตัวเอง หรือไม่ปลอดภัย โทร 1669 หรือไปโรงพยาบาลที่ใกล้ที่สุดทันที</div></div>';
+  document.body.appendChild(ov);
+  const close = () => { ov.style.display = 'none'; };
+  function maybe() {
+    const n = lowDays(); if (n < 5) return;
+    const t = key(new Date()); let seen = ''; try { seen = localStorage.getItem(AK) || ''; } catch (_) {}
+    if (seen === t) return;
+    try { localStorage.setItem(AK, t); } catch (_) {}
+    ov.querySelector('[data-mh-msg]').textContent = 'ใน 7 วันที่ผ่านมา คุณบันทึกว่ารู้สึกเครียดหรือท้อแท้ ' + n + ' วัน การดูแลคนอื่นเหนื่อยมากนะคะ ลองคุยกับผู้เชี่ยวชาญดูได้ ไม่ต้องรอให้หนักกว่านี้';
+    ov.style.display = 'flex';
+  }
+  ov.querySelector('[data-mh-later]').addEventListener('click', close);
+  ov.querySelector('[data-mh-call]').addEventListener('click', () => { setTimeout(close, 300); });
+  ov.querySelector('[data-mh-break]').addEventListener('click', () => { close(); go('break'); });
+  Array.from(dsec.querySelectorAll('button')).forEach(b => { if (b.textContent.trim() === 'บันทึก') b.addEventListener('click', () => setTimeout(maybe, 50)); });
+})();
+
 // ---------- Care Break: เสียงผ่อนคลาย (สังเคราะห์ในเครื่อง ไม่ต้องใช้ไฟล์เสียง/อินเทอร์เน็ต) ----------
 (function () {
   const sec = document.getElementById('s-sounds');
